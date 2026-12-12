@@ -210,7 +210,7 @@ export function estimateNoise(img) {
 /* ---------- Gesichtsanalyse ---------- */
 const ANA_FACE = 400; // Gesichtsbreite in Analysepixeln
 
-export function analyzeFace(img, lmFull, idx) {
+export function analyzeFace(img, lmFull, idx, ext) {
   const P = (i) => lmFull[i];
   const faceW = Math.hypot(P(16)[0] - P(0)[0], P(16)[1] - P(0)[1]);
   const browMid = [(P(19)[0] + P(24)[0]) / 2, (P(19)[1] + P(24)[1]) / 2];
@@ -323,7 +323,11 @@ export function analyzeFace(img, lmFull, idx) {
     col *= smooth(mY * 0.28, mY * 0.5, Y[i]);
     col *= smooth(1, 7, Cr[i]) * (1 - smooth(-3, 4, Cb[i])); // Haut ist immer warm: Blau, Grau, Weiß sind nie Haut
     const texOk = 1 - smooth(0.03, 0.045, texS[i] / Math.max(20, mY)); // Stoff (Karo, Strick) hat viel mehr Struktur als Haut
-    const reg = Math.max(faceS[i], neckS[i] * 0.85 * texOk);
+    let reg = Math.max(faceS[i], neckS[i] * 0.85 * texOk);
+    if (ext) { // Personenmaske aus Photoshop („Motiv auswählen“): Hintergrund ist nie Haut
+      const ex = Math.min(ext.w - 1, Math.floor(cx0 + ((i % aw) + 0.5) * ax)), ey = Math.min(ext.h - 1, Math.floor(cy0 + (((i / aw) | 0) + 0.5) * ay));
+      reg *= smooth(40, 180, ext.data[ey * ext.w + ex]);
+    }
     skin[i] = clamp(reg * Math.pow(col, 0.55) * (1 - featS[i]), 0, 1); // weicher Farbtest: auch Schatten und Bartansatz gehören zur Haut
   }
   const skinS = gauss(skin, aw, ah, 1.5 * s);
@@ -598,6 +602,22 @@ function synthFace(pl, rx, ry, rw, rh, k, F, P, skinMap, Rm, oxy, cover) {
       }
       for (let c = 0; c < 3; c++) out[c] = low[c] + mid[c] + fine[c];
       if (F.PD) for (let c = 0; c < 3; c++) out[c] += S(F.PD[c], ax, ay) * fadeP * cv;
+      {
+        // Endkontrolle: Retusche darf eine Stelle nur der umgebenden Haut annähern.
+        // Ergebnis muss zwischen Original und Umgebung liegen, also nie dunkler, heller oder farbiger als beide.
+        const r0 = S(F.B3[0], ax, ay), r1 = S(F.B3[1], ax, ay), r2 = S(F.B3[2], ax, ay);
+        const Yo = luma(O[0], O[1], O[2]), Yr = luma(r0, r1, r2), Yn = luma(out[0], out[1], out[2]);
+        const cbo = toCb(O[0], O[1], O[2]), cro = toCr(O[0], O[1], O[2]), cbr = toCb(r0, r1, r2), crr = toCr(r0, r1, r2);
+        const cbn = toCb(out[0], out[1], out[2]), crn = toCr(out[0], out[1], out[2]);
+        const tY = 4 + Math.abs(luma(fine[0], fine[1], fine[2])) * Math.max(0, texK) * sk;
+        const uCb = amU > 0 ? F.mCb : cbr, uCr = amU > 0 ? F.mCr : crr;
+        const loY = Math.min(Yo, Yr) - tY, hiY = Math.max(Yo, Yr) + tY;
+        const loB = Math.min(cbo, cbr, uCb) - 3, hiB = Math.max(cbo, cbr, uCb) + 3, loR = Math.min(cro, crr, uCr) - 3, hiR = Math.max(cro, crr, uCr) + 3;
+        const Yg = clamp(Yn, loY, hiY), cbg = clamp(cbn, loB, hiB), crg = clamp(crn, loR, hiR);
+        if (Yg !== Yn || cbg !== cbn || crg !== crn) {
+          out[0] = Yg + 1.402 * crg; out[1] = Yg - 0.344136 * cbg - 0.714136 * crg; out[2] = Yg + 1.772 * cbg;
+        }
+      }
       if (ey > 0.002) {
         const Y = luma(out[0], out[1], out[2]);
         const lift = amE * ey * 0.5 * Y * (1 - Math.min(255, Y) / 255);
