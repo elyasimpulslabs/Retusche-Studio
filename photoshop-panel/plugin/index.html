@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div class="brand">Retusche <b>Studio</b></div>
+    <div class="sub">Version 2</div>
+  </header>
+
+  <section class="card">
+    <h2>Auto Retusche</h2>
+    <p class="hint">Erkennt Gesichter, entfernt Pickel und Flecken, gleicht den Hautton an. Poren bleiben. Ergebnis als Ebenen mit Masken in der Gruppe „Retusche Studio Auto“.</p>
+    <div id="autoSliders"></div>
+    <sp-checkbox id="a_moles" checked>Muttermale behalten</sp-checkbox>
+    <sp-checkbox id="a_subject" checked>Person mit Photoshop KI abgrenzen</sp-checkbox>
+    <sp-checkbox id="a_split" checked>Drei Ebenen mit Masken (sonst eine)</sp-checkbox>
+    <sp-button id="a_run" variant="cta" class="wide">Auto Retusche anlegen</sp-button>
+    <div class="row2">
+      <sp-action-button id="a_reset">Standardwerte</sp-action-button>
+      <sp-action-button id="a_soft">Dezent</sp-action-button>
+      <sp-action-button id="a_strong">Stark</sp-action-button>
+    </div>
+    <div class="bar"><i id="a_bar"></i></div>
+    <div id="a_status" class="status">Bereit. Bild öffnen und „Auto Retusche anlegen“ klicken.</div>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>Manuelle Werkzeuge</h2><sp-action-button id="toggleTools" quiet>Einblenden</sp-action-button></div>
+    <div id="tools" hidden>
+      <h2 class="sub2">Ein Klick Workflow</h2>
+      <div class="checks">
+        <sp-checkbox id="c_fs" checked>Frequenztrennung</sp-checkbox>
+        <sp-checkbox id="c_spot" checked>Unreinheiten Ebene</sp-checkbox>
+        <sp-checkbox id="c_skin" checked>Hautglättung mit Maske</sp-checkbox>
+        <sp-checkbox id="c_db" checked>Dodge &amp; Burn</sp-checkbox>
+        <sp-checkbox id="c_eyes" checked>Augen aufhellen</sp-checkbox>
+        <sp-checkbox id="c_teeth" checked>Zähne aufhellen</sp-checkbox>
+        <sp-checkbox id="c_sharp">High Pass Schärfen</sp-checkbox>
+        <sp-checkbox id="c_help" checked>Hilfsebenen</sp-checkbox>
+      </div>
+      <sp-button id="btnAll" variant="secondary" class="wide">Alles anlegen</sp-button>
+      <h2 class="sub2">Einzeln anlegen</h2>
+      <div class="grid">
+        <sp-action-button id="b_fs">Frequenztrennung</sp-action-button>
+        <sp-action-button id="b_spot">Unreinheiten</sp-action-button>
+        <sp-action-button id="b_skin">Hautglättung</sp-action-button>
+        <sp-action-button id="b_db">Dodge &amp; Burn</sp-action-button>
+        <sp-action-button id="b_eyes">Augen</sp-action-button>
+        <sp-action-button id="b_teeth">Zähne</sp-action-button>
+        <sp-action-button id="b_sharp">Schärfen</sp-action-button>
+        <sp-action-button id="b_help">Hilfsebenen</sp-action-button>
+      </div>
+      <sp-action-button id="b_toggle" class="wide">Hilfsebenen ein / aus</sp-action-button>
+      <h2 class="sub2">Einstellungen</h2>
+      <label class="lbl">Bittiefe für Frequenztrennung</label>
+      <sp-picker id="p_bits" size="s" class="wide">
+        <sp-menu slot="options">
+          <sp-menu-item value="auto" selected>Automatisch</sp-menu-item>
+          <sp-menu-item value="8">8 Bit</sp-menu-item>
+          <sp-menu-item value="16">16 Bit</sp-menu-item>
+        </sp-menu>
+      </sp-picker>
+      <label class="lbl">Dodge &amp; Burn Methode</label>
+      <sp-picker id="p_db" size="s" class="wide">
+        <sp-menu slot="options">
+          <sp-menu-item value="both" selected>Kurven und Grauebene</sp-menu-item>
+          <sp-menu-item value="curves">Nur Kurven</sp-menu-item>
+          <sp-menu-item value="gray">Nur Grauebene</sp-menu-item>
+        </sp-menu>
+      </sp-picker>
+      <sp-checkbox id="c_auto" checked>Radien an Bildgröße anpassen</sp-checkbox>
+      <div class="row"><span>Frequenztrennung Radius</span><span id="v_fs" class="val"></span></div>
+      <sp-slider id="s_fs" min="1" max="40" value="8" class="wide"></sp-slider>
+      <div class="row"><span>Hautglättung Radius</span><span id="v_skin" class="val"></span></div>
+      <sp-slider id="s_skin" min="4" max="80" value="20" class="wide"></sp-slider>
+      <div class="row"><span>Schärfen Radius</span><span id="v_sharp" class="val"></span></div>
+      <sp-slider id="s_sharp" min="1" max="10" value="2" class="wide"></sp-slider>
+      <sp-checkbox id="c_sharpmask">Schärfen nur gezielt (schwarze Maske)</sp-checkbox>
+      <div id="status" class="status">Manuelle Ebenen zum selbst Malen.</div>
+    </div>
+  </section>
+
+  <script src="js/shim.js"></script>
+  <script src="js/face-api.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/werkzeuge.js"></script>
+  <script src="js/auto.js"></script>
+</body>
+</html>

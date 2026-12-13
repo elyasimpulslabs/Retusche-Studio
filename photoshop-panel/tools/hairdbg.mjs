@@ -1,0 +1,24 @@
+import fs from 'fs';
+globalThis.window = globalThis; globalThis.document = { createElement: () => ({ getContext: () => null }) };
+const fa = await import('../../lib/face-api/face-api.esm.js'); const tf = fa.tf;
+const E = await import('../src/engine.js?'+Date.now());
+await tf.setBackend('cpu'); await tf.ready();
+const M=new URL('../../models/face/', import.meta.url).pathname;
+async function load(net, name){ const man=JSON.parse(fs.readFileSync(M+name+'-weights_manifest.json')); const all=Buffer.concat(man[0].paths.map(p=>fs.readFileSync(M+p))); await net.loadFromWeightMap(tf.io.decodeWeights(all.buffer.slice(all.byteOffset,all.byteOffset+all.byteLength), man.flatMap(g=>g.weights))); }
+await load(fa.nets.ssdMobilenetv1,'ssd_mobilenetv1_model'); await load(fa.nets.faceLandmark68Net,'face_landmark_68_model');
+const [inp,out]=process.argv.slice(2);
+const meta=JSON.parse(fs.readFileSync(inp+'.json')); const data=new Uint8Array(fs.readFileSync(inp+'.rgb'));
+const full={w:meta.w,h:meta.h,data,k:1};
+const small=E.downscaleImage(full,1280);
+const res=await fa.detectAllFaces(tf.tensor3d(small.data,[small.h,small.w,3],'int32'),new fa.SsdMobilenetv1Options({minConfidence:0.42})).withFaceLandmarks();
+const k=full.w/small.w;
+const lms=res.map(r=>r.landmarks.positions.map(p=>[p.x*k,p.y*k]));
+fs.writeFileSync(out+'.lm.json',JSON.stringify(lms));
+globalThis.__hairdbg={};const F=E.analyzeFace(full,lms[0],0);
+const H=F.hair; console.log('count',H.count,'hs',H.hs,H.hw,H.hh,'box',F.cx0,F.cy0);
+const m=new Uint8Array(H.hw*H.hh); for(let i=0;i<m.length;i++) m[i]=H.mask[i]*255;
+fs.writeFileSync(out+'.hair',m); fs.writeFileSync(out+'.hair.json',JSON.stringify({w:H.hw,h:H.hh,x:F.cx0,y:F.cy0,hs:H.hs}));
+const z=new Uint8Array(H.hw*H.hh); for(let i=0;i<z.length;i++) z[i]=Math.max(0,Math.min(255,H.dbg.Rr[i]/H.dbg.T*128)) | (H.dbg.ok[i]?0:0);
+fs.writeFileSync(out+'.rr',z); fs.writeFileSync(out+'.ok',H.dbg.ok); console.log('T',H.dbg.T);
+fs.writeFileSync(out+'.all.json',JSON.stringify(globalThis.__hairdbg.all));
+fs.writeFileSync(out+'.res.json',JSON.stringify(globalThis.__hairdbg.res));

@@ -1,0 +1,6 @@
+<script type="module">
+import LibRaw from './lib/index.js';
+window.dec=async(name)=>{const b=new Uint8Array(await (await fetch('raw/'+name)).arrayBuffer());
+const r=new LibRaw();await r.open(b,{useCameraWb:true,outputBps:8,userQual:3});const d=await r.imageData();r.dispose();
+const res=await fetch('/save/'+name.replace('.ARW','')+'_'+d.width+'x'+d.height+'.rgb',{method:'POST',body:d.data});return [d.width,d.height,res.status]};
+</script>
