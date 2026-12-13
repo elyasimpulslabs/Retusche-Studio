@@ -93,8 +93,31 @@
   }
 
   /* ---------- Pixel lesen und schreiben ---------- */
+  /* Fehler mit Schrittnamen versehen, damit man sieht, wo es hängt */
+  async function step(name, fn) {
+    try { return await fn(); } catch (e) { const m = (e && e.message) || String(e); throw new Error(name + ": " + m); }
+  }
+  /* Bild lesen. Klappt das Gesamtbild nicht (z. B. Smartobjekt, das Photoshop nicht aktualisieren kann),
+     wird eine sichtbare Kopie aller Ebenen gestempelt, gelesen und wieder entfernt. */
   async function readComposite(doc, bits) {
-    const r = await imaging.getPixels({ documentID: doc.id, componentSize: bits, colorSpace: "RGB" });
+    try { return await readPixels(doc, bits, null); } catch (e1) {
+      console.warn("Gesamtbild nicht lesbar, stemple sichtbare Ebenen", e1);
+      let stamp = null;
+      try {
+        await action.batchPlay([{ _obj: "mergeVisible", duplicate: true }], {});
+        stamp = doc.activeLayers[0];
+        return await readPixels(doc, bits, stamp.id);
+      } catch (e2) {
+        throw new Error((e1.message || e1) + " (Tipp: Smartobjekt rastern, Ebene > Smartobjekt > Rastern, oder Bild als TIF/PSD neu öffnen.)");
+      } finally {
+        if (stamp) { try { await action.batchPlay([{ _obj: "delete", _target: [{ _ref: "layer", _id: stamp.id }] }], {}); } catch (e3) { /* egal */ } }
+      }
+    }
+  }
+  async function readPixels(doc, bits, layerID) {
+    const q = { documentID: doc.id, componentSize: bits, colorSpace: "RGB" };
+    if (layerID) q.layerID = layerID;
+    const r = await imaging.getPixels(q);
     const id = r.imageData, w = id.width, h = id.height, c = id.components, profile = id.colorProfile;
     const raw = await id.getData({ chunky: true });
     id.dispose();
@@ -181,8 +204,8 @@
         let ok = false;
         try {
           rep(0.05, "Bild wird gelesen …");
-          const img8 = await readComposite(doc, 8);
-          const img16 = is16 ? await readComposite(doc, 16) : null;
+          const img8 = await step("Bild lesen", () => readComposite(doc, 8));
+          const img16 = is16 ? await step("Bild lesen 16 Bit", () => readComposite(doc, 16)) : null;
           const b = img8.bounds, w = img8.w, h = img8.h;
           const full = { w, h, data: img8.data, k: 1 };
           await tick();
@@ -208,7 +231,7 @@
             : [["Retusche", P3, 0.6]];
           // Gruppe ganz oben
           await action.batchPlay([{ _obj: "select", _target: [{ _ref: "layer", _id: doc.layers[0].id }], makeVisible: false }], {});
-          const group = await doc.createLayerGroup({ name: GROUP });
+          const group = await step("Gruppe anlegen", () => doc.createLayerGroup({ name: GROUP }));
           if (doc.layers[0].id !== group.id) group.move(doc.layers[0], constants.ElementPlacement.PLACEBEFORE);
           let prev = full.data;
           for (const [name, P, p] of stages) {
@@ -216,11 +239,11 @@
             const r8 = E.renderFull(full, P, faces, G);
             rep(p, "Ebene wird angelegt: " + name + " …"); await tick();
             await action.batchPlay([{ _obj: "select", _target: [{ _ref: "layer", _id: group.id }], makeVisible: false }], {});
-            const layer = await makeLayer(doc, name);
+            const layer = await step("Ebene anlegen", () => makeLayer(doc, name));
             const kids = group.layers.filter((l) => l.id !== layer.id);
             if (!kids.length) layer.move(group, constants.ElementPlacement.PLACEINSIDE);
             else layer.move(kids[0], constants.ElementPlacement.PLACEBEFORE);
-            await putRGB(doc, layer, img16 ? to16(img16.data, img8.data, r8) : r8, w, h, b, img8.profile);
+            await step("Pixel schreiben", () => putRGB(doc, layer, img16 ? to16(img16.data, img8.data, r8) : r8, w, h, b, img8.profile));
             try { await putMask(doc, layer, diffMask(prev, r8, w, h), w, h, b); } catch (e) { console.warn("Maske", e); }
             prev = r8;
           }

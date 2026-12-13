@@ -263,6 +263,10 @@ function analyzeFace(img, lmFull, idx, ext) {
   const mY = median(samples.map((i) => Y[i])), mCb = median(samples.map((i) => Cb[i])), mCr = median(samples.map((i) => Cr[i]));
   const mad = (vals, m) => median(vals.map((v) => Math.abs(v - m))) * 1.4826;
   const sCb = clamp(mad(samples.map((i) => Cb[i]), mCb), 3.5, 9), sCr = clamp(mad(samples.map((i) => Cr[i]), mCr), 3.5, 9);
+  // Schwarz Weiß Bild: keine Farbe, Haut wird nur über Gesichtsform, Helligkeit und Struktur erkannt
+  let chromaHi = 0, chromaN = 0;
+  for (let i = 0; i < n; i += 7) { chromaN++; if (Math.abs(Cb[i]) + Math.abs(Cr[i]) > 6) chromaHi++; }
+  const mono = Math.abs(mCb) < 2.5 && Math.abs(mCr) < 2.5 && chromaHi < chromaN * 0.05;
 
   // Regionen
   const faceReg = new Float32Array(n), neckReg = new Float32Array(n), feat = new Float32Array(n), featBig = new Float32Array(n);
@@ -323,9 +327,9 @@ function analyzeFace(img, lmFull, idx, ext) {
   const skin = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const dcb = (Cb[i] - mCb) / (sCb * 4), dcr = (Cr[i] - mCr) / (sCr * 4);
-    let col = Math.exp(-0.5 * (dcb * dcb + dcr * dcr));
+    let col = mono ? 1 : Math.exp(-0.5 * (dcb * dcb + dcr * dcr));
     col *= smooth(mY * 0.28, mY * 0.5, Y[i]);
-    col *= smooth(1, 7, Cr[i]) * (1 - smooth(-3, 4, Cb[i])); // Haut ist immer warm: Blau, Grau, Weiß sind nie Haut
+    if (!mono) col *= smooth(1, 7, Cr[i]) * (1 - smooth(-3, 4, Cb[i])); // Haut ist immer warm: Blau, Grau, Weiß sind nie Haut
     const texOk = 1 - smooth(0.03, 0.045, texS[i] / Math.max(20, mY)); // Stoff (Karo, Strick) hat viel mehr Struktur als Haut
     let reg = Math.max(faceS[i], neckS[i] * 0.85 * texOk);
     if (ext) { // Personenmaske aus Photoshop („Motiv auswählen“): Hintergrund ist nie Haut
@@ -449,7 +453,7 @@ function analyzeFace(img, lmFull, idx, ext) {
     idx, cx0, cy0, cw, ch, aw, ah, ax, ay, s, fw, faceWFull: faceW, A, Y,
     stats: { mdD, sdD, mdR, sdR, mdB, sdB }, dA, rA, texS, neckS, faceS,
     scoreP, labelP: new Int32Array(n), mp: null, PD: null,
-    skin: skinS, score, allow, eye: eyeS, teeth: teethS, mouthY, mY, mCb, mCr,
+    mono, skin: skinS, score, allow, eye: eyeS, teeth: teethS, mouthY, mY, mCb, mCr,
     label: new Int32Array(n), comps: [], mb: new Float32Array(n), H: null, B2: null, B3: null,
     lm: lmFull, box: [cx0, cy0, cw, ch], keepMoles: true
   };

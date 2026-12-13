@@ -32,5 +32,6 @@ Ziel: **präzise Retusche.** Nur echte Störungen entfernen. Nie Hautstruktur, F
 * Schatten am Nasenflügel bleibt.
 
 ## Versionen
+* 2.2.1: Schwarz Weiß Bilder (Haut ohne Farbe über Form, Helligkeit, Struktur). Bild lesen mit Ersatzweg bei Smartobjekt Fehler -32005 (sichtbare Ebenen stempeln, lesen, löschen). Fehlermeldungen nennen den Schritt.
 * 2.2.0: Oben „Bild auswählen“ (Liste der offenen Bilder plus Öffnen von der Festplatte) und großer Knopf „▶ Retusche starten“. Regler unter „Einstellungen“ eingeklappt. Das gewählte Bild bleibt Ziel, auch wenn in Photoshop ein anderes aktiv ist.
 * 2.1.0: Haare auf Haut, Augenringe, Muttermalschutz, Haarlinien und dunkles Haar für die Pickelsuche gesperrt, weicher Heilungsübergang, Nasenflügelschutz.

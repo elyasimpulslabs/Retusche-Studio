@@ -19,9 +19,9 @@ const photoshop = {
   app: { activeDocument: other, get documents() { return [other, doc]; }, async open() {} },
   constants: { DocumentMode: { RGB: 'RGB' }, BitsPerChannelType: { SIXTEEN: 16, THIRTYTWO: 32, EIGHT: 8 }, ElementPlacement: { PLACEINSIDE: 'inside', PLACEBEFORE: 'before' } },
   core: { async executeAsModal(fn, o) { return fn({ reportProgress() {}, hostControl: { async suspendHistory() { return 1; }, async resumeHistory(id, ok) { log.push(['history', ok]); } } }); } },
-  action: { addNotificationListener() {}, async batchPlay(d) { for (const x of d) { log.push(['bp', x._obj]); if (x._obj === 'make' && x._target && x._target[0]._ref === 'layer') { active = mkLayer(x.using.name, 'pixel'); } } return [{}]; } },
+  action: { addNotificationListener() {}, async batchPlay(d) { for (const x of d) { log.push(['bp', x._obj]); if (x._obj === 'mergeVisible') { active = mkLayer('Stempel', 'pixel'); layers.unshift(active); } if (x._obj === 'delete') { const k = layers.findIndex(l => l.name === 'Stempel'); if (k >= 0) layers.splice(k, 1); } if (x._obj === 'make' && x._target && x._target[0]._ref === 'layer') { active = mkLayer(x.using.name, 'pixel'); } } return [{}]; } },
   imaging: {
-    async getPixels(o) { return { imageData: { width: W, height: H, components: 3, colorProfile: 'sRGB IEC61966-2.1', async getData() { return rgb; }, dispose() {} }, sourceBounds: { left: 0, top: 0, right: W, bottom: H } }; },
+    async getPixels(o) { if (process.env.SMART && !o.layerID) throw new Error('Photoshop Error. Code: -32005. Message: Die Smartobjekt-Dateien konnten nicht aktualisiert werden'); return { imageData: { width: W, height: H, components: 3, colorProfile: 'sRGB IEC61966-2.1', async getData() { return rgb; }, dispose() {} }, sourceBounds: { left: 0, top: 0, right: W, bottom: H } }; },
     async getSelection() { const m = new Uint8Array(W * H).fill(255); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (x < W * 0.12 || x > W * 0.88) m[y * W + x] = 0; } return { imageData: { width: W, height: H, async getData() { return m; }, dispose() {} }, sourceBounds: { left: 0, top: 0, right: W, bottom: H } }; },
     async createImageDataFromBuffer(buf, o) { return { buf, o, dispose() {} }; },
     async putPixels(o) { puts.push(['pixels', o.layerID, o.imageData]); },
