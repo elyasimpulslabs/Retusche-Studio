@@ -161,8 +161,8 @@
 
   /* ---------- Ablauf ---------- */
   async function run() {
-    const doc = app.activeDocument;
-    if (!doc) { status("Kein Bild geöffnet.", "err"); return; }
+    const doc = pickDoc();
+    if (!doc) { status("Kein Bild ausgewählt. Oben ein Bild wählen oder von der Festplatte öffnen.", "err"); return; }
     if (doc.mode !== constants.DocumentMode.RGB) { status("Bitte zuerst in RGB umwandeln (Bild > Modus > RGB).", "err"); return; }
     const is16 = doc.bitsPerChannel === constants.BitsPerChannelType.SIXTEEN;
     if (doc.bitsPerChannel === constants.BitsPerChannelType.THIRTYTWO) { status("32 Bit wird nicht unterstützt. Bitte 16 oder 8 Bit.", "err"); return; }
@@ -176,6 +176,7 @@
       let info = "";
       await core.executeAsModal(async (exec) => {
         const rep = (p, msg) => { progress(p); if (msg) status(msg); try { exec.reportProgress({ value: Math.min(0.99, p), commandName: msg || "Retusche Studio" }); } catch (e) { /* egal */ } };
+        try { if (!app.activeDocument || app.activeDocument.id !== doc.id) app.activeDocument = doc; } catch (e) { /* bleibt */ }
         const sid = await exec.hostControl.suspendHistory({ documentID: doc.id, name: "Retusche Studio Auto" });
         let ok = false;
         try {
@@ -241,12 +242,61 @@
     }
   }
 
+  /* ---------- Bild auswählen ---------- */
+  let selDocId = null;
+  function pickDoc() {
+    const docs = Array.from(app.documents || []);
+    return docs.find((d) => d.id === selDocId) || app.activeDocument || docs[0] || null;
+  }
+  function refreshDocs() {
+    const box = $("d_list"); if (!box) return;
+    const docs = Array.from(app.documents || []);
+    if (!docs.find((d) => d.id === selDocId)) selDocId = app.activeDocument ? app.activeDocument.id : (docs[0] ? docs[0].id : null);
+    const key = docs.map((d) => d.id + ":" + d.title).join("|") + "#" + selDocId;
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.innerHTML = "";
+    if (!docs.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Kein Bild offen."; box.appendChild(e); return; }
+    for (const d of docs) {
+      const row = document.createElement("div");
+      row.className = "doc" + (d.id === selDocId ? " sel" : "");
+      const dot = document.createElement("span"); dot.className = "dot";
+      const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = d.title;
+      row.appendChild(dot); row.appendChild(nm);
+      row.addEventListener("click", async () => {
+        selDocId = d.id; refreshDocs();
+        try { await core.executeAsModal(async () => { app.activeDocument = d; }, { commandName: "Bild auswählen" }); } catch (e) { /* egal */ }
+      });
+      box.appendChild(row);
+    }
+  }
+  async function openFromDisk() {
+    try {
+      const f = await uxp.storage.localFileSystem.getFileForOpening({ types: ["jpg", "jpeg", "png", "tif", "tiff", "psd", "psb", "arw", "cr2", "cr3", "nef", "dng", "raf", "orf", "rw2", "heic"] });
+      if (!f) return;
+      status("Bild wird geöffnet …");
+      await core.executeAsModal(async () => { await app.open(f); }, { commandName: "Bild öffnen" });
+      if (app.activeDocument) selDocId = app.activeDocument.id;
+      refreshDocs();
+      status("Bereit: " + (app.activeDocument ? app.activeDocument.title : "Bild") + ". Jetzt auf ▶ drücken.");
+    } catch (e) { status("Bild konnte nicht geöffnet werden: " + (e.message || e), "err"); }
+  }
+
   /* ---------- Verdrahtung ---------- */
   buildSliders();
   $("a_run").addEventListener("click", run);
   $("a_reset").addEventListener("click", () => setAll(DEF));
   $("a_soft").addEventListener("click", () => setAll(SOFT));
   $("a_strong").addEventListener("click", () => setAll(STRONG));
+  $("d_open").addEventListener("click", openFromDisk);
+  $("toggleSet").addEventListener("click", () => {
+    const t = $("settings"); const show = t.hasAttribute("hidden");
+    if (show) t.removeAttribute("hidden"); else t.setAttribute("hidden", "");
+    $("toggleSet").textContent = show ? "Ausblenden" : "Einblenden";
+  });
+  try { action.addNotificationListener(["open", "close", "select", "make"], () => setTimeout(refreshDocs, 50)); } catch (e) { /* egal */ }
+  setInterval(refreshDocs, 2000);
+  refreshDocs();
   $("toggleTools").addEventListener("click", () => {
     const t = $("tools"); const show = t.hasAttribute("hidden");
     if (show) t.removeAttribute("hidden"); else t.setAttribute("hidden", "");

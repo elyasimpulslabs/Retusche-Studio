@@ -7,24 +7,32 @@
 <body>
   <header>
     <div class="brand">Retusche <b>Studio</b></div>
-    <div class="sub">Version 2</div>
+    <div class="sub">Version 2.2</div>
   </header>
 
   <section class="card">
-    <h2>Auto Retusche</h2>
-    <p class="hint">Erkennt Gesichter, entfernt Pickel und Flecken, gleicht den Hautton an. Poren bleiben. Ergebnis als Ebenen mit Masken in der Gruppe „Retusche Studio Auto“.</p>
-    <div id="autoSliders"></div>
-    <sp-checkbox id="a_moles" checked>Muttermale behalten</sp-checkbox>
-    <sp-checkbox id="a_subject" checked>Person mit Photoshop KI abgrenzen</sp-checkbox>
-    <sp-checkbox id="a_split" checked>Drei Ebenen mit Masken (sonst eine)</sp-checkbox>
-    <sp-button id="a_run" variant="cta" class="wide">Auto Retusche anlegen</sp-button>
-    <div class="row2">
-      <sp-action-button id="a_reset">Standardwerte</sp-action-button>
-      <sp-action-button id="a_soft">Dezent</sp-action-button>
-      <sp-action-button id="a_strong">Stark</sp-action-button>
-    </div>
+    <h2>1  Bild auswählen</h2>
+    <div id="d_list" class="doclist"></div>
+    <sp-action-button id="d_open" class="wide">Bild von der Festplatte öffnen …</sp-action-button>
+    <h2 class="step">2  Starten</h2>
+    <sp-button id="a_run" variant="cta" class="play">▶  Retusche starten</sp-button>
     <div class="bar"><i id="a_bar"></i></div>
-    <div id="a_status" class="status">Bereit. Bild öffnen und „Auto Retusche anlegen“ klicken.</div>
+    <div id="a_status" class="status">Bild auswählen und auf ▶ drücken.</div>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>Einstellungen</h2><sp-action-button id="toggleSet" quiet>Einblenden</sp-action-button></div>
+    <div id="settings" hidden>
+      <div class="row2">
+        <sp-action-button id="a_reset">Standard</sp-action-button>
+        <sp-action-button id="a_soft">Dezent</sp-action-button>
+        <sp-action-button id="a_strong">Stark</sp-action-button>
+      </div>
+      <div id="autoSliders"></div>
+      <sp-checkbox id="a_moles" checked>Muttermale behalten</sp-checkbox>
+      <sp-checkbox id="a_subject" checked>Person mit Photoshop KI abgrenzen</sp-checkbox>
+      <sp-checkbox id="a_split" checked>Drei Ebenen mit Masken (sonst eine)</sp-checkbox>
+    </div>
   </section>
 
   <section class="card">
