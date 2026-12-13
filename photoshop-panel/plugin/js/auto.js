@@ -97,34 +97,47 @@
   async function step(name, fn) {
     try { return await fn(); } catch (e) { const m = (e && e.message) || String(e); throw new Error(name + ": " + m); }
   }
-  /* Bild lesen. Klappt das Gesamtbild nicht (z. B. Smartobjekt, das Photoshop nicht aktualisieren kann),
-     wird eine sichtbare Kopie aller Ebenen gestempelt, gelesen und wieder entfernt. */
-  async function readComposite(doc, bits) {
-    try { return await readPixels(doc, bits, null); } catch (e1) {
-      console.warn("Gesamtbild nicht lesbar, stemple sichtbare Ebenen", e1);
-      let stamp = null;
-      try {
-        await action.batchPlay([{ _obj: "mergeVisible", duplicate: true }], {});
-        stamp = doc.activeLayers[0];
-        return await readPixels(doc, bits, stamp.id);
-      } catch (e2) {
-        throw new Error((e1.message || e1) + " (Tipp: Smartobjekt rastern, Ebene > Smartobjekt > Rastern, oder Bild als TIF/PSD neu öffnen.)");
-      } finally {
-        if (stamp) { try { await action.batchPlay([{ _obj: "delete", _target: [{ _ref: "layer", _id: stamp.id }] }], {}); } catch (e3) { /* egal */ } }
-      }
+  /* Bild lesen. Photoshop lehnt je nach Bild manche Anfragen ab (z. B. Fehler -32005 bei 16 Bit),
+     darum mehrere Wege nacheinander. Ergebnis: 8 Bit Daten für die Analyse, bei 16 Bit Bildern zusätzlich 16 Bit. */
+  async function readImage(doc, is16) {
+    const nat = is16 ? 16 : 8, errs = [];
+    const tries = [
+      ["Gesamtbild", { componentSize: nat }],
+      ["Gesamtbild RGB", { componentSize: nat, colorSpace: "RGB" }],
+      ["Gesamtbild Standard", {}],
+      ["Gesamtbild 8 Bit", { componentSize: 8 }]
+    ];
+    try {
+      const vis = (doc.layers || []).filter((l) => l.visible !== false);
+      for (const l of vis.slice(0, 1).concat(vis.slice(-1))) tries.push(["Ebene " + l.name, { layerID: l.id, componentSize: nat }]);
+    } catch (e) { /* egal */ }
+    for (const [name, q] of tries) {
+      try { return await pixelsToImage(await imaging.getPixels(Object.assign({ documentID: doc.id }, q))); }
+      catch (e) { errs.push(name + ": " + ((e && e.message) || e).toString().slice(0, 60)); }
     }
+    // letzter Versuch: sichtbare Ebenen stempeln, lesen, wieder löschen
+    let stamp = null;
+    try {
+      await action.batchPlay([{ _obj: "mergeVisible", duplicate: true }], {});
+      stamp = doc.activeLayers[0];
+      return await pixelsToImage(await imaging.getPixels({ documentID: doc.id, layerID: stamp.id, componentSize: nat }));
+    } catch (e) { errs.push("Stempel: " + ((e && e.message) || e).toString().slice(0, 60)); }
+    finally { if (stamp) { try { await action.batchPlay([{ _obj: "delete", _target: [{ _ref: "layer", _id: stamp.id }] }], {}); } catch (e) { /* egal */ } } }
+    throw new Error("kein Weg hat geklappt\n" + errs.join("\n"));
   }
-  async function readPixels(doc, bits, layerID) {
-    const q = { documentID: doc.id, componentSize: bits, colorSpace: "RGB" };
-    if (layerID) q.layerID = layerID;
-    const r = await imaging.getPixels(q);
+  async function pixelsToImage(r) {
     const id = r.imageData, w = id.width, h = id.height, c = id.components, profile = id.colorProfile;
     const raw = await id.getData({ chunky: true });
+    const deep = (id.componentSize || (raw instanceof Uint16Array ? 16 : 8)) > 8;
     id.dispose();
-    const n = w * h, out = bits === 8 ? new Uint8Array(n * 3) : new Uint16Array(n * 3);
-    if (c === 3) out.set(raw.subarray(0, n * 3));
-    else for (let i = 0, j = 0, o = 0; i < n; i++, j += c, o += 3) { out[o] = raw[j]; out[o + 1] = raw[j + 1]; out[o + 2] = raw[j + 2]; }
-    return { w, h, data: out, profile, bounds: r.sourceBounds };
+    const n = w * h, d8 = new Uint8Array(n * 3), d16 = deep ? new Uint16Array(n * 3) : null;
+    for (let i = 0, j = 0, o = 0; i < n; i++, j += c, o += 3) {
+      for (let k = 0; k < 3; k++) {
+        const v = raw[j + (c >= 3 ? k : 0)];
+        if (deep) { d16[o + k] = v; d8[o + k] = v >= 32768 ? 255 : Math.round((v * 255) / 32768); } else d8[o + k] = v;
+      }
+    }
+    return { w, h, data: d8, data16: d16, profile, bounds: r.sourceBounds };
   }
   async function subjectMask(doc, b, w, h) {
     await action.batchPlay([{ _obj: "autoCutout", sampleAllLayers: false, _options: { dialogOptions: "dontDisplay" } }], {});
@@ -176,6 +189,7 @@
     return m;
   }
   /* 16 Bit Dokument: nur die Änderung aus 8 Bit auf das 16 Bit Original übertragen (Verläufe bleiben sauber) */
+  function up16(r8) { const o = new Uint16Array(r8.length); for (let i = 0; i < r8.length; i++) o[i] = Math.round((r8[i] * 32768) / 255); return o; }
   function to16(o16, o8, r8) {
     const out = new Uint16Array(o16.length);
     for (let i = 0; i < o16.length; i++) { const d = r8[i] - o8[i]; out[i] = d === 0 ? o16[i] : Math.max(0, Math.min(32768, Math.round(o16[i] + d * 128.5))); }
@@ -200,12 +214,12 @@
       await core.executeAsModal(async (exec) => {
         const rep = (p, msg) => { progress(p); if (msg) status(msg); try { exec.reportProgress({ value: Math.min(0.99, p), commandName: msg || "Retusche Studio" }); } catch (e) { /* egal */ } };
         try { if (!app.activeDocument || app.activeDocument.id !== doc.id) app.activeDocument = doc; } catch (e) { /* bleibt */ }
+        rep(0.05, "Bild wird gelesen …");
+        const IMG = await step("Bild lesen", () => readImage(doc, is16));
         const sid = await exec.hostControl.suspendHistory({ documentID: doc.id, name: "Retusche Studio Auto" });
         let ok = false;
         try {
-          rep(0.05, "Bild wird gelesen …");
-          const img8 = await step("Bild lesen", () => readComposite(doc, 8));
-          const img16 = is16 ? await step("Bild lesen 16 Bit", () => readComposite(doc, 16)) : null;
+          const img8 = IMG, img16 = IMG.data16 ? { data: IMG.data16 } : null;
           const b = img8.bounds, w = img8.w, h = img8.h;
           const full = { w, h, data: img8.data, k: 1 };
           await tick();
@@ -243,7 +257,7 @@
             const kids = group.layers.filter((l) => l.id !== layer.id);
             if (!kids.length) layer.move(group, constants.ElementPlacement.PLACEINSIDE);
             else layer.move(kids[0], constants.ElementPlacement.PLACEBEFORE);
-            await step("Pixel schreiben", () => putRGB(doc, layer, img16 ? to16(img16.data, img8.data, r8) : r8, w, h, b, img8.profile));
+            await step("Pixel schreiben", () => putRGB(doc, layer, img16 ? to16(img16.data, img8.data, r8) : is16 ? up16(r8) : r8, w, h, b, img8.profile));
             try { await putMask(doc, layer, diffMask(prev, r8, w, h), w, h, b); } catch (e) { console.warn("Maske", e); }
             prev = r8;
           }
